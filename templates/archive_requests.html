@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}Запросы на архивацию | Архив вуза{% endblock %}
+{% block content %}
+<div class="page-heading">
+    <div><p class="eyebrow">ЖИЗНЕННЫЙ ЦИКЛ ДАННЫХ</p><h1>Запросы владельцев</h1>
+    {% if current_user.get('role') == 'owner' %}<p class="muted">Здесь отображаются ваши запросы и решения сотрудников.</p>
+    {% else %}<p class="muted">Стюард подтверждает запросы; администратор выполняет архивацию или удаление.</p>{% endif %}</div>
+</div>
+<section class="panel">
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>Объект</th><th>Инициатор</th><th>Создан</th><th>Статус</th><th>Решил</th><th>Выполнил</th><th></th></tr></thead>
+            <tbody>
+            {% for item in requests %}
+            <tr>
+                <td><strong>{{ item.record_name }}</strong><small>{{ 'Удаление' if item.request_type == 'delete' else 'Архивация' }} · {{ item.record_owner }} · {{ '%.2f'|format(item.size_bytes / 1024 / 1024) }} МБ</small></td>
+                <td>{{ item.requester_username }}</td>
+                <td>{{ item.created_at[:19].replace('T', ' ') }}</td>
+                <td>
+                    {% if item.status == 'pending' %}<span class="tag">Ожидает подтверждения</span>
+                    {% elif item.status == 'confirmed' %}<span class="tag">Подтверждено</span>
+                    {% elif item.status == 'rejected' %}<span class="tag">Отклонено</span>
+                    {% else %}<span class="tag">Выполнено</span>{% endif %}
+                </td>
+                <td>{{ item.reviewer_username or '—' }}{% if item.reviewed_at %}<small>{{ item.reviewed_at[:19].replace('T', ' ') }}</small>{% endif %}</td>
+                <td>{{ item.executor_username or '—' }}{% if item.executed_at %}<small>{{ item.executed_at[:19].replace('T', ' ') }}</small>{% endif %}</td>
+                <td class="record-actions">
+                    {% if current_user.get('role') in ['admin', 'steward'] and item.status == 'pending' %}
+                    <form method="post" action="{{ url_for('confirm_archive_request', request_id=item.id) }}"><button class="button" type="submit">Подтвердить</button></form>
+                    <form method="post" action="{{ url_for('reject_archive_request', request_id=item.id) }}"><button class="button" type="submit">Отклонить</button></form>
+                    {% elif current_user.get('role') == 'admin' and item.status == 'confirmed' %}
+                    <form method="post" action="{{ url_for('execute_archive_request', request_id=item.id) }}" onsubmit="return confirm('{{ 'Физически удалить файл' if item.request_type == 'delete' else 'Архивировать' }} подтвержденный объект?')"><button class="button primary" type="submit">{{ 'Удалить файл' if item.request_type == 'delete' else 'Архивировать' }}</button></form>
+                    <form method="post" action="{{ url_for('reject_archive_request', request_id=item.id) }}"><button class="button" type="submit">Отклонить</button></form>
+                    {% elif current_user.get('role') == 'steward' and item.status == 'confirmed' %}
+                    <form method="post" action="{{ url_for('reject_archive_request', request_id=item.id) }}"><button class="button" type="submit">Отозвать подтверждение</button></form>
+                    {% endif %}
+                </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="7" class="empty">Запросов пока нет.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endblock %}

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}Система классификации избыточных, устаревших и тривиальных данных в архиве вуза{% endblock %}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<header class="topbar">
+    <a class="brand" href="{{ url_for('dashboard') if current_user.get('user_id') else url_for('login') }}">АРХИВ ВУЗА</a>
+    {% if current_user.get('user_id') %}
+    <button class="menu-toggle" type="button" aria-label="Открыть меню" aria-expanded="false" aria-controls="app-menu">
+        <span></span><span></span><span></span>
+    </button>
+    <nav id="app-menu" class="app-menu" aria-label="Меню приложения">
+        <a class="{{ 'active' if request.endpoint == 'dashboard' else '' }}" href="{{ url_for('dashboard') }}">Дашборд</a>
+        <a class="{{ 'active' if request.endpoint in ['records', 'edit_record'] else '' }}" href="{{ url_for('records') }}">Каталог</a>
+        {% if current_user.get('role') in ['admin', 'steward'] %}<a class="{{ 'active' if request.endpoint in ['duplicates', 'confirm_duplicate'] else '' }}" href="{{ url_for('duplicates') }}">Проверка дубликатов</a>{% endif %}
+        {% if current_user.get('role') == 'admin' %}<a class="{{ 'active' if request.endpoint in ['users', 'edit_user'] else '' }}" href="{{ url_for('users') }}">Пользователи</a>{% endif %}
+        {% if current_user.get('role') == 'admin' %}<a class="{{ 'active' if request.endpoint == 'settings' else '' }}" href="{{ url_for('settings') }}">Тарифы</a>{% endif %}
+        {% if current_user.get('role') in ['admin', 'steward', 'owner'] %}<a class="{{ 'active' if request.endpoint in ['archive_requests', 'confirm_archive_request', 'reject_archive_request', 'execute_archive_request'] else '' }}" href="{{ url_for('archive_requests') }}">Запросы владельцев</a>{% endif %}
+        {% if current_user.get('role') in ['admin', 'auditor'] %}<a class="{{ 'active' if request.endpoint == 'audit' else '' }}" href="{{ url_for('audit') }}">Аудит</a>{% endif %}
+        <a class="{{ 'active' if request.endpoint == 'author' else '' }}" href="{{ url_for('author') }}">Об авторе</a>
+        <a href="{{ url_for('logout') }}">Выйти</a>
+    </nav>
+    <div class="menu-overlay" aria-hidden="true"></div>
+    <div class="profile"><span>{{ current_user.get('full_name') }}</span></div>
+    {% endif %}
+</header>
+<main class="container">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+    {% for category, message in messages %}<div class="notice {{ category }}">{{ message }}</div>{% endfor %}
+    {% endwith %}
+    {% block content %}{% endblock %}
+</main>
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>

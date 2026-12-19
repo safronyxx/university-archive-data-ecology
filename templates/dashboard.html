@@ -1,0 +1,112 @@
+{% extends "base.html" %}
+{% block title %}Дашборд | Архив вуза{% endblock %}
+{% block content %}
+<div class="page-heading">
+    <div><h1>Состояние данных вуза</h1><p class="muted">Индекс экологичности рассчитывается как 1 минус взвешенная токсичность.</p></div>
+    <div class="page-actions">
+        <a class="button" href="{{ url_for('export_csv') }}">Экспорт отчёта</a>
+        {% if current_user.get('role') == 'admin' %}
+        <a class="button" href="{{ url_for('settings') }}">Тарифы хранения</a>
+        <form method="post" action="{{ url_for('backup') }}"><button class="button" type="submit">Создать копию</button></form>
+        <form method="post" action="{{ url_for('restore') }}" onsubmit="return confirm('Восстановить последнюю копию?')"><button class="button" type="submit">Восстановить</button></form>
+        {% endif %}
+    </div>
+</div>
+<section class="metric-grid">
+    <div class="metric-card accent"><span>Индекс экологичности</span><strong>{{ '%.1f'|format(metrics.ecology_index * 100) }}%</strong><small>Токсичность: {{ '%.1f'|format(metrics.toxicity * 100) }}%</small></div>
+    <div class="metric-card"><span>Объектов в каталоге</span><strong>{{ metrics.total }}</strong><small>{{ user_count }} пользователя системы</small></div>
+    <div class="metric-card"><span>Объём архива</span><strong>{{ '%.1f'|format(metrics.total_size / 1024 / 1024) }} МБ</strong><small>{{ storage_cost }} у.е. · {{ storage_energy }} кВт·ч</small></div>
+    <div class="metric-card warning"><span>Кандидаты на разбор</span><strong>{{ review_candidates|length }}</strong><small>уникальных объектов; причины перечислены ниже</small></div>
+</section>
+<section class="panel">
+    <div class="panel-title">
+        <h2>Объекты-кандидаты</h2>
+        <span class="muted">{{ review_candidates|length }} объектов · признаки могут сочетаться</span>
+        {% if current_user.get('role') in ['admin', 'steward'] %}
+        <a class="button" href="{{ url_for('duplicates') }}">Проверить дубликаты</a>
+        {% endif %}
+    </div>
+    {% if review_candidates %}
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr><th>Объект</th><th>Категория</th><th>Размер</th><th>Обнаруженные признаки</th></tr>
+            </thead>
+            <tbody>
+                {% for candidate in review_candidates %}
+                <tr>
+                    <td><strong>{{ candidate.record.name }}</strong><small>{{ candidate.record.data_type }} · {{ candidate.record.owner }}</small></td>
+                    <td>{{ candidate.record.category }}</td>
+                    <td>{{ '%.2f'|format(candidate.record.size_bytes / 1024 / 1024) }} МБ</td>
+                    <td>
+                        {% for label in candidate.labels %}
+                        <span class="tag">{{ label }}</span>
+                        {% endfor %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p class="muted">Кандидатов на разбор нет.</p>
+    {% endif %}
+</section>
+<section class="panel impact-panel">
+    <div class="panel-title"><h2>Оценка затрат по группам</h2><span class="muted">Тарифы задаются администратором · у.е./ГиБ и кВт·ч/ГиБ</span></div>
+    <div class="impact-grid">
+        <div><strong>Весь архив</strong><span>{{ storage_cost }} у.е.</span><small>{{ storage_energy }} кВт·ч</small></div>
+        <div><strong>Избыточные данные</strong><span>{{ redundant_cost }} у.е.</span><small>{{ redundant_energy }} кВт·ч · {{ '%.2f'|format(metrics.redundancy.redundant_size / 1024 / 1024) }} МБ</small></div>
+        <div><strong>Неактуальные данные</strong><span>{{ stale_cost }} у.е.</span><small>{{ stale_energy }} кВт·ч · {{ '%.2f'|format(metrics.actuality.stale_size / 1024 / 1024) }} МБ</small></div>
+    </div>
+    <p class="muted">Оценки по группам не следует складывать: один объект может одновременно быть дубликатом и устаревшим.</p>
+</section>
+<section class="dashboard-grid">
+    <article class="panel chart-panel"><div class="panel-title"><h2>Объём по типам</h2></div><canvas id="typeChart" aria-label="Объем архива по типам данных"></canvas></article>
+    <article class="panel chart-panel"><div class="panel-title"><h2>Объём по категориям</h2></div><canvas id="categoryChart" aria-label="Объем архива по категориям"></canvas></article>
+    <article class="panel chart-panel"><div class="panel-title"><h2>Объём по подразделениям</h2></div><canvas id="ownerChart" aria-label="Объем архива по владельцам и подразделениям"></canvas></article>
+    <article class="panel"><div class="panel-title"><h2>Метрики токсичности</h2></div>
+        <div class="progress-row"><span>Объём</span><b>{{ '%.1f'|format(metrics.volume.total_size / (1024**3) * 100) }}%</b><div class="progress"><i style="width: {{ [metrics.volume.total_size / (1024**3) * 100, 100]|min }}%"></i></div></div>
+        <div class="progress-row"><span>Избыточность по объёму</span><b>{{ '%.1f'|format(metrics.redundancy.redundant_share * 100) }}%</b><div class="progress"><i style="width: {{ metrics.redundancy.redundant_share * 100 }}%"></i></div></div>
+        <div class="progress-row"><span>Неактуальность</span><b>{{ '%.1f'|format(metrics.actuality.weighted_share * 100) }}%</b><div class="progress"><i style="width: {{ metrics.actuality.weighted_share * 100 }}%"></i></div></div>
+        <div class="progress-row"><span>Дефекты качества</span><b>{{ '%.1f'|format(metrics.quality.quality_defect_share * 100) }}%</b><div class="progress"><i style="width: {{ metrics.quality.quality_defect_share * 100 }}%"></i></div></div>
+        <p class="muted">Пустые обязательные поля: {{ '%.1f'|format(metrics.quality.missing_required_share * 100) }}%; не прошли проверку: {{ '%.1f'|format(metrics.quality.unverified_share * 100) }}%.</p>
+        <p class="muted">Противоречивые значения: {{ '%.1f'|format(metrics.quality.contradictory_share * 100) }}%; аномальные значения: {{ '%.1f'|format(metrics.quality.anomaly_share * 100) }}%.</p>
+        <p class="muted">Средний возраст: {{ metrics.actuality.average_age_days }} дн.; максимальный: {{ metrics.actuality.max_age_days }} дн.</p>
+        <p class="muted">Резервные копии: {{ '%.1f'|format(metrics.redundancy.backup_share * 100) }}%; производные объекты: {{ '%.1f'|format(metrics.redundancy.derived_share * 100) }}% объёма.</p>
+        {% if metrics.redundancy.compression_ratio is not none %}
+        <p class="muted">Сжатие: хранится {{ '%.1f'|format(metrics.redundancy.compression_ratio * 100) }}% исходного объёма; экономия {{ '%.1f'|format(metrics.redundancy.compression_saving_share * 100) }}%.</p>
+        {% else %}
+        <p class="muted">Коэффициент сжатия не рассчитан: исходный размер указан не для всех объектов.</p>
+        {% endif %}
+    </article>
+</section>
+<section class="panel trend-panel">
+    <div class="panel-title"><h2>Динамика метрик</h2><span class="muted">Ежедневные точки, до 30 дней</span></div>
+    {% if history|length > 1 %}
+    <div class="trend-grid">
+        <div><h3>Индекс экологичности</h3><canvas id="ecologyTrend" aria-label="Динамика индекса экологичности"></canvas></div>
+        <div><h3>Объём архива</h3><canvas id="volumeTrend" aria-label="Динамика объема архива"></canvas></div>
+    </div>
+    {% else %}
+    <p class="muted">История начнет строиться после посещения дашборда в разные дни. Текущая ежедневная точка сохранена.</p>
+    {% endif %}
+</section>
+<section class="panel recommendations">
+    <div class="panel-title"><h2>Рекомендации к действию</h2><span class="muted">{{ recommendations|length }} меры</span></div>
+    {% for item in recommendations %}
+    <div class="recommendation">
+        <div><strong>{{ item.title }}</strong><p>{{ item.reason }}</p></div>
+        <div class="saving">{{ item.gb }} ГиБ<br><small>до {{ item.saving }} у.е. · {{ item.energy }} кВт·ч</small></div>
+    </div>
+    {% else %}
+    <p class="muted">Система не обнаружила мер с прогнозируемым эффектом.</p>
+    {% endfor %}
+</section>
+<script>
+    window.archiveByType = {{ metrics.volume.by_type|tojson }};
+    window.archiveByCategory = {{ metrics.volume.by_category|tojson }};
+    window.archiveByOwner = {{ metrics.volume.by_owner|tojson }};
+    window.archiveHistory = {{ history|tojson }};
+</script>
+{% endblock %}

@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Подтверждение архивации | Архив вуза{% endblock %}
+{% block content %}
+<section class="panel form-panel narrow-form">
+    <p class="eyebrow">ПОДТВЕРЖДЕНИЕ ОПЕРАЦИИ</p>
+    <h1>Архивировать объект?</h1>
+    <p>Объект <strong>{{ record.name }}</strong> будет переведен в архив, исключен из активного каталога и метрик. Физически запись из базы не удаляется.</p>
+    <form method="post">
+        <input type="hidden" name="confirmed" value="yes">
+        <button class="button primary" type="submit">Подтвердить архивацию</button>
+        <a class="button" href="{{ url_for('records') }}">Отмена</a>
+    </form>
+</section>
+{% endblock %}

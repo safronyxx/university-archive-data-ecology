@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}Подтверждение retention | Архив вуза{% endblock %}
+{% block content %}
+<section class="panel">
+    <p class="eyebrow">ПОЛИТИКИ ХРАНЕНИЯ</p>
+    <h2>Срок хранения по категориям</h2>
+    <p class="muted">Дата-стюард и администратор могут настраивать сроки для новых и существующих объектов категории.</p>
+    <form method="post" action="{{ url_for('update_retention_policies') }}">
+        {% if retention_policies %}
+        <div class="catalog-filters">
+            {% for policy in retention_policies %}
+            <label>
+                {{ policy.category }}
+                <input type="hidden" name="category" value="{{ policy.category }}">
+                <input name="retention_days" type="number" min="1" max="36500" value="{{ policy.retention_days }}" required>
+            </label>
+            {% endfor %}
+        </div>
+        {% endif %}
+        <div class="catalog-filters">
+            <label>Новая категория<input name="new_category" maxlength="120"></label>
+            <label>Срок, дней<input name="new_retention_days" type="number" min="1" max="36500"></label>
+        </div>
+        <button class="button primary" type="submit">Сохранить правила хранения</button>
+    </form>
+</section>
+<section class="panel form-panel narrow-form">
+    <p class="eyebrow">ПРАВИЛО ХРАНЕНИЯ</p>
+    <h1>Применить retention?</h1>
+    <p>Планировщик автоматически проверяет записи ежедневно в 00:05 UTC. Сейчас просроченных активных объектов: <strong>{{ expired_count }}</strong>.</p>
+    {% if expired_records %}
+    <ul>
+        {% for record in expired_records %}
+        <li>{{ record.name }} — {{ record.category }}, срок {{ record.retention_days }} дней</li>
+        {% endfor %}
+    </ul>
+    {% endif %}
+    {% if current_user.get('role') == 'admin' %}
+    <form method="post">
+        <input type="hidden" name="confirmed" value="yes">
+        <button class="button primary" type="submit">Запустить проверку сейчас</button>
+        <a class="button" href="{{ url_for('records') }}">Отмена</a>
+    </form>
+    {% else %}
+    <p class="notice warning">Дата-стюард может просматривать кандидатов. Запустить проверку вручную или удалить данные может только администратор.</p>
+    <a class="button" href="{{ url_for('records') }}">Вернуться в каталог</a>
+    {% endif %}
+</section>
+<section class="panel">
+    <h2>Архивные объекты, срок хранения которых истёк</h2>
+    <p class="muted">Удаление необратимо. Выберите объекты и подтвердите операцию отдельно; запись об удалении останется в аудите.</p>
+    {% if deletion_candidates %}
+        {% if current_user.get('role') == 'admin' %}
+        <form method="post" action="{{ url_for('delete_retention_candidates') }}" onsubmit="return confirm('Физически удалить выбранные архивные объекты? Это действие нельзя отменить.')">
+            {% for record in deletion_candidates %}
+            <label class="retention-delete-item">
+                <input type="checkbox" name="record_ids" value="{{ record.id }}">
+                {{ record.name }} — {{ record.category }}, срок {{ record.retention_days }} дней
+            </label>
+            {% endfor %}
+            <input type="hidden" name="confirmed" value="yes">
+            <button class="button danger" type="submit">Удалить выбранные объекты</button>
+        </form>
+        {% else %}
+        <p>Найдено архивных кандидатов на удаление: <strong>{{ deletion_candidates|length }}</strong>. Доступно только администратору.</p>
+        {% endif %}
+    {% else %}
+    <p>Подходящих архивных объектов нет.</p>
+    {% endif %}
+</section>
+{% endblock %}

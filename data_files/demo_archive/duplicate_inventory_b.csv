@@ -1,0 +1,3 @@
+object_id,name,category,retention_days
+101,Sample dataset,Research,365
+102,Course report,Education,365

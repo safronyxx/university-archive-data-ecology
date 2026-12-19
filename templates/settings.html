@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Тарифы хранения | Архив вуза{% endblock %}
+{% block content %}
+<section class="panel form-panel narrow-form">
+    <p class="eyebrow">НАСТРОЙКИ РАСЧЕТОВ</p>
+    <h1>Тарифы хранения</h1>
+    <p class="muted">Значения используются для оценки стоимости и энергопотребления активного архива и рекомендаций.</p>
+    <form method="post">
+        <label>Стоимость хранения, у.е. за ГиБ<input name="price_per_gib" type="number" min="0" step="any" value="{{ rates.price_per_gib }}" required></label>
+        <label>Энергопотребление, кВт·ч за ГиБ<input name="energy_kwh_per_gib" type="number" min="0" step="any" value="{{ rates.energy_kwh_per_gib }}" required></label>
+        <button class="button primary" type="submit">Сохранить тарифы</button>
+    </form>
+</section>
+{% endblock %}

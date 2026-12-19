@@ -1,0 +1,3 @@
+{% extends "base.html" %}
+{% block title %}Аудит | Архив вуза{% endblock %}
+{% block content %}<div class="page-heading"><div><p class="eyebrow">КОНТРОЛЬ ИЗМЕНЕНИЙ</p><h1>Журнал изменений</h1></div></div><section class="panel"><div class="table-wrap"><table><thead><tr><th>Время</th><th>Пользователь</th><th>Операция</th><th>Объект</th><th>Описание</th></tr></thead><tbody>{% for row in logs %}<tr><td>{{ row.created_at[:19].replace('T', ' ') }}</td><td>{{ row.username or 'система' }}</td><td><span class="tag">{{ row.action }}</span></td><td>{{ row.entity }} #{{ row.entity_id or '—' }}</td><td>{{ row.details }}</td></tr>{% else %}<tr><td colspan="5" class="empty">Журнал пока пуст.</td></tr>{% endfor %}</tbody></table></div></section>{% endblock %}

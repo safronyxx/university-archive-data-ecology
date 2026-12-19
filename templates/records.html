@@ -1,0 +1,160 @@
+{% extends "base.html" %}
+{% block title %}Каталог | Архив вуза{% endblock %}
+{% block content %}
+{% if edit_record %}
+<section class="panel form-panel narrow-form">
+    <p class="eyebrow">КАТАЛОГ</p><h1>Изменение объекта</h1>
+    <form method="post">
+        <label>Название<input name="name" value="{{ edit_record.name }}" required></label>
+        <label>Категория<input name="category" value="{{ edit_record.category }}" required></label>
+        <label>Тип данных<input name="data_type" value="{{ edit_record.data_type }}" required></label>
+        <label>Владелец<input name="owner" value="{{ edit_record.owner }}" required></label>
+        <label>Размер, байт<input name="size_bytes" type="number" min="0" value="{{ edit_record.size_bytes }}" required></label>
+        <p class="muted">Срок хранения по категории: {{ edit_record.retention_days }} дней. Измените его в настройках «Тарифы хранения».</p>
+        <label>Класс объекта
+            <select name="copy_kind" required>
+                {% for kind, label in copy_kind_labels.items() %}
+                <option value="{{ kind }}" {% if edit_record.copy_kind == kind %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <p class="muted">Класс выбирается сотрудником вручную; система не делает вывод о тривиальности только по расширению файла.</p>
+        <label>Исходный размер до сжатия, байт<input name="original_size_bytes" type="number" min="{{ edit_record.size_bytes }}" value="{{ edit_record.original_size_bytes or '' }}" placeholder="Если известен"></label>
+        <label>Описание<textarea name="description">{{ edit_record.description }}</textarea></label>
+        <button class="button primary" type="submit">Сохранить</button>
+        <a class="button" href="{{ url_for('records') }}">Отмена</a>
+    </form>
+</section>
+{% else %}
+<div class="page-heading">
+    <div><p class="eyebrow">ИНВЕНТАРИЗАЦИЯ</p><h1>Каталог объектов</h1><p class="muted">Файлы из папки data_files и их метаданные.</p></div>
+    <div class="page-actions">
+        {% if current_user.get('role') in ['admin', 'steward'] %}
+        <form method="post" action="{{ url_for('scan_source') }}"><button class="button" type="submit">Обновить каталог из data_files</button></form>
+        <a class="button" href="{{ url_for('apply_retention') }}">Проверить retention</a>
+        {% endif %}
+        {% if current_user.get('role') in ['admin', 'steward', 'owner'] %}
+        <a class="button" href="{{ url_for('archive_requests') }}">Запросы на архивацию</a>
+        {% endif %}
+    </div>
+</div>
+{% if current_user.get('role') in ['admin', 'steward', 'owner'] %}
+<section class="panel form-panel wide">
+    <h2>Источник данных</h2>
+    <p class="muted">Поместите файлы в папку <code>data_files/</code> в корне проекта. При запуске приложение синхронизирует её содержимое; повторное чтение доступно сотрудникам кнопкой «Обновить каталог из data_files». Файлы и вложенные папки обрабатываются рекурсивно.</p>
+    <p class="muted">Удалённые из папки файлы сохраняются в базе со статусом «Отсутствует» и исключаются из текущих метрик. Класс «производный / потенциально тривиальный» назначается вручную.</p>
+    {% if current_user.get('role') in ['owner', 'admin'] %}
+    <h2>{{ 'Загрузить файл в архив' if current_user.get('role') == 'admin' else 'Загрузить свой файл' }}</h2>
+    <p class="muted">Файл сохранится отдельно в каталоге загрузившего. Максимальный размер — 25 МБ; тип файла определяется по расширению.</p>
+    <form class="inline-form" method="post" action="{{ url_for('upload_record') }}" enctype="multipart/form-data">
+        <input type="file" name="file" required>
+        <input name="category" placeholder="Категория данных" maxlength="120" required>
+        <input name="description" placeholder="Описание (необязательно)" maxlength="1000">
+        {% if current_user.get('role') == 'admin' %}
+        <select name="copy_kind" aria-label="Класс объекта">
+            {% for kind, label in copy_kind_labels.items() %}
+            <option value="{{ kind }}">{{ label }}</option>
+            {% endfor %}
+        </select>
+        <input name="original_size_bytes" type="number" min="0" placeholder="Исходный размер, байт">
+        <input name="quality_score" type="number" min="0" max="1" step="0.01" value="1" aria-label="Оценка качества от 0 до 1">
+        {% endif %}
+        <button class="button primary" type="submit">Загрузить файл</button>
+    </form>
+    {% if current_user.get('role') == 'admin' %}
+    <p class="muted">Класс и оценка качества задаются вручную; оценка от 0 до 1 учитывается в метрике дефектов качества. Исходный размер указывайте только если он не меньше размера загруженного файла.</p>
+    {% endif %}
+    {% endif %}
+    <h2>Добавить метаданные вручную</h2>
+    <p class="muted">Эта форма создаёт только запись каталога, не загружает файл и не связывает запись с data_files.</p>
+    <form class="inline-form" method="post">
+        <input name="name" placeholder="Название объекта" required>
+        <input name="category" placeholder="Категория" required>
+        <input name="data_type" placeholder="Тип, например PDF" required>
+        <input name="owner" placeholder="Владелец / подразделение" required>
+        <input name="size_bytes" type="number" min="0" placeholder="Размер, байт" required>
+        <select name="copy_kind" required>
+            {% for kind, label in copy_kind_labels.items() %}
+            <option value="{{ kind }}">{{ label }}</option>
+            {% endfor %}
+        </select>
+        <input name="original_size_bytes" type="number" min="0" placeholder="Исходный размер, байт">
+        <button class="button primary" type="submit">Добавить метаданные</button>
+    </form>
+</section>
+{% endif %}
+<section class="panel">
+    <form class="catalog-filters" method="get">
+        <label>Статус
+            <select name="status">
+                <option value="active" {% if status_filter == 'active' %}selected{% endif %}>Активные</option>
+                <option value="missing" {% if status_filter == 'missing' %}selected{% endif %}>Отсутствующие</option>
+                <option value="archived" {% if status_filter == 'archived' %}selected{% endif %}>Архивные</option>
+                <option value="deleted" {% if status_filter == 'deleted' %}selected{% endif %}>Удалённые по заявке</option>
+                <option value="all" {% if status_filter == 'all' %}selected{% endif %}>Все</option>
+            </select>
+        </label>
+        <label>Поиск по тексту<input name="q" value="{{ query }}" placeholder="Название, категория, владелец, тип"></label>
+        <label>Тип данных<input name="data_type" value="{{ data_type }}" placeholder="Например, PDF"></label>
+        <label>Размер от, байт<input name="min_size" type="number" min="0" value="{{ min_size }}"></label>
+        <label>Размер до, байт<input name="max_size" type="number" min="0" value="{{ max_size }}"></label>
+        <label>Обращение с даты<input name="accessed_from" type="date" value="{{ accessed_from }}"></label>
+        <label>Обращение по дату включительно<input name="accessed_to" type="date" value="{{ accessed_to }}"></label>
+        <label>Сортировка
+            <select name="sort">
+                <option value="name" {% if sort == 'name' %}selected{% endif %}>По названию</option>
+                <option value="size_bytes" {% if sort == 'size_bytes' %}selected{% endif %}>По размеру</option>
+                <option value="modified_at" {% if sort == 'modified_at' %}selected{% endif %}>По изменению</option>
+                <option value="last_accessed_at" {% if sort == 'last_accessed_at' %}selected{% endif %}>По обращению</option>
+                <option value="category" {% if sort == 'category' %}selected{% endif %}>По категории</option>
+            </select>
+        </label>
+        <div class="filter-actions"><button class="button primary" type="submit">Найти</button><a class="button" href="{{ url_for('records') }}">Сбросить</a></div>
+    </form>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>Объект</th><th>Категория</th><th>Размер</th><th>Изменён</th><th>Последнее обращение</th><th>SHA-256</th><th>Статус</th><th></th></tr></thead>
+            <tbody>
+            {% for row in records %}
+            <tr>
+                <td><strong>{{ row.name }}</strong><small>{{ row.data_type }} · {{ row.owner }} · {{ copy_kind_labels.get(row.copy_kind, row.copy_kind) }}</small>{% if row.source_path %}<small>data_files/{{ row.source_path }}</small>{% endif %}</td>
+                <td>{{ row.category }}</td>
+                <td>{{ '%.2f'|format(row.size_bytes / 1024 / 1024) }} МБ</td>
+                <td>{{ row.modified_at[:10] }}</td>
+                <td>{{ row.last_accessed_at[:10] if row.last_accessed_at else 'нет данных' }}</td>
+                <td><code>{{ row.checksum[:12] }}...</code></td>
+                <td><span class="tag">{{ {'active': 'Активен', 'archived': 'В архиве', 'missing': 'Отсутствует', 'deleted': 'Удалён по заявке'}.get(row.status, row.status) }}</span></td>
+                <td class="record-actions">
+                    {% if row.status == 'active' and current_user.get('role') in ['admin', 'steward'] %}
+                    <a class="icon-button" href="{{ url_for('edit_record', record_id=row.id) }}" title="Изменить" aria-label="Изменить">✎</a>
+                    {% elif row.status == 'active' and current_user.get('role') == 'owner' and row.created_by == current_user.get('user_id') %}
+                    <a class="icon-button" href="{{ url_for('edit_record', record_id=row.id) }}" title="Изменить" aria-label="Изменить">✎</a>
+                    {% endif %}
+                    {% if row.status == 'active' and current_user.get('role') == 'admin' %}
+                    <a class="icon-button" href="{{ url_for('delete_record', record_id=row.id) }}" title="Архивировать" aria-label="Архивировать">×</a>
+                    {% elif row.status == 'active' and current_user.get('role') == 'owner' and row.created_by == current_user.get('user_id') %}
+                    {% set active_request = archive_request_status.get(row.id) %}
+                    {% if active_request and active_request.status == 'pending' %}
+                    <span class="tag">Запрос на {{ 'удаление' if active_request.request_type == 'delete' else 'архивацию' }} ожидает подтверждения</span>
+                    {% elif active_request and active_request.status == 'confirmed' %}
+                    <span class="tag">Запрос подтверждён, ожидает администратора</span>
+                    {% else %}
+                    <form method="post" action="{{ url_for('request_archive_record', record_id=row.id) }}" onsubmit="return confirm('Отправить запрос на архивацию? Запись останется активной до решения сотрудников.')">
+                        <button class="button" type="submit">Запросить архивацию</button>
+                    </form>
+                    <form method="post" action="{{ url_for('request_delete_record', record_id=row.id) }}" onsubmit="return confirm('Запросить физическое удаление файла? Администратор выполнит его только после подтверждения стюардом.')">
+                        <button class="button" type="submit">Запросить удаление</button>
+                    </form>
+                    {% endif %}
+                    {% endif %}
+                </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="8" class="empty">Записи не найдены.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endif %}
+{% endblock %}

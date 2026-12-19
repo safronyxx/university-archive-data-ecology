@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Проверка дубликатов | Архив вуза{% endblock %}
+{% block content %}
+<div class="page-heading">
+    <div>
+        <p class="eyebrow">КАЧЕСТВО ДАННЫХ</p>
+        <h1>Проверка дубликатов</h1>
+        <p class="muted">Совпадение SHA-256 — автоматический кандидат; подтверждение выполняет сотрудник.</p>
+    </div>
+</div>
+<section class="panel">
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>Кандидат</th><th>Основная запись</th><th>Категория / владелец</th><th>SHA-256</th><th>Проверка</th></tr></thead>
+            <tbody>
+            {% for item in review_rows %}
+            <tr>
+                <td><strong>{{ item.record.name }}</strong><small>{{ '%.2f'|format(item.record.size_bytes / 1024 / 1024) }} МБ</small></td>
+                <td>{{ item.canonical.name }}</td>
+                <td>{{ item.record.category }} · {{ item.record.owner }}</td>
+                <td><code>{{ item.record.checksum[:12] }}...</code></td>
+                <td>
+                    {% if item.confirmed %}
+                    <span class="tag">Подтверждён</span>
+                    {% else %}
+                    <form method="post" action="{{ url_for('confirm_duplicate', record_id=item.record.id) }}">
+                        <button class="button" type="submit">Подтвердить дубликат</button>
+                    </form>
+                    {% endif %}
+                </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="5" class="empty">Точных дубликатов SHA-256 не найдено.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endblock %}

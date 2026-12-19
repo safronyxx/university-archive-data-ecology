@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}Пользователи | Архив вуза{% endblock %}
+{% block content %}
+{% if edit_user %}
+<section class="panel form-panel narrow-form">
+    <p class="eyebrow">УПРАВЛЕНИЕ ДОСТУПОМ</p>
+    <h1>Изменение учетной записи</h1>
+    <p class="muted">{{ edit_user.username }}</p>
+    <form method="post">
+        <label>ФИО<input name="full_name" value="{{ edit_user.full_name }}" maxlength="120" required></label>
+        <label>Роль
+            <select name="role" required>
+                {% for role, label in role_labels.items() %}
+                <option value="{{ role }}" {% if edit_user.role == role %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <label>Новый пароль (необязательно)<input type="password" name="password" minlength="8" maxlength="128" autocomplete="new-password" placeholder="Оставьте пустым, чтобы не менять"></label>
+        <button class="button primary" type="submit">Сохранить</button>
+        <a class="button" href="{{ url_for('users') }}">Отмена</a>
+    </form>
+</section>
+{% else %}
+<div class="page-heading">
+    <div><p class="eyebrow">УПРАВЛЕНИЕ ДОСТУПОМ</p><h1>Пользователи</h1><p class="muted">Создание учетных записей, назначение ролей и сброс пароля.</p></div>
+</div>
+<section class="panel form-panel wide">
+    <h2>Добавить сотрудника</h2>
+    <form class="inline-form" method="post" action="{{ url_for('users') }}">
+        <input name="username" minlength="3" maxlength="32" pattern="[A-Za-z0-9._-]+" placeholder="Имя пользователя" required>
+        <input name="full_name" maxlength="120" placeholder="ФИО" required>
+        <input type="password" name="password" minlength="8" maxlength="128" autocomplete="new-password" placeholder="Временный пароль" required>
+        <select name="role" required>
+            {% for role, label in role_labels.items() %}
+            <option value="{{ role }}">{{ label }}</option>
+            {% endfor %}
+        </select>
+        <button class="button primary" type="submit">Создать</button>
+    </form>
+</section>
+<section class="panel">
+    <div class="table-wrap"><table>
+        <thead><tr><th>Имя пользователя</th><th>ФИО</th><th>Роль</th><th>Создана</th><th></th></tr></thead>
+        <tbody>
+        {% for user in users %}
+        <tr>
+            <td><strong>{{ user.username }}</strong></td>
+            <td>{{ user.full_name }}</td>
+            <td>{{ role_labels.get(user.role, user.role) }}</td>
+            <td>{{ user.created_at[:10] }}</td>
+            <td><a class="button" href="{{ url_for('edit_user', user_id=user.id) }}">Изменить</a></td>
+        </tr>
+        {% else %}
+        <tr><td colspan="5" class="empty">Учетных записей нет.</td></tr>
+        {% endfor %}
+        </tbody>
+    </table></div>
+</section>
+{% endif %}
+{% endblock %}

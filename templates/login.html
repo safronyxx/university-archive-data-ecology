@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}Вход | Архив вуза{% endblock %}
+{% block content %}
+<section class="login-shell">
+    <div class="login-copy"><p class="eyebrow">УПРАВЛЕНИЕ АРХИВОМ ВУЗА</p><h1>Система классификации избыточных, устаревших и тривиальных данных в архиве вуза</h1><p>Контроль состава архива, поиск дубликатов и оценка актуальности данных.</p></div>
+    <form class="form-panel" method="post"><h2>Вход в систему</h2><label>Имя пользователя<input name="username" required autofocus></label><label>Пароль<input type="password" name="password" required></label><button class="button primary" type="submit">Войти</button><p class="muted">Демо: admin / admin123</p></form>
+</section>
+{% endblock %}
