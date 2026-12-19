@@ -56,6 +56,8 @@ def synchronize_data_files(
             if name != ".retention-trash" and not (current_path / name).is_symlink()
         ]
         for filename in filenames:
+            if filename == ".DS_Store":
+                continue
             path = current_path / filename
             if path.is_symlink() or not path.is_file():
                 continue

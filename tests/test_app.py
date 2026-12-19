@@ -1279,6 +1279,43 @@ def test_data_files_sync_tracks_changes_and_missing_files(tmp_path, monkeypatch)
     assert restored["status"] == "active"
 
 
+def test_inventory_ignores_ds_store_and_marks_previous_entry_missing(tmp_path, monkeypatch):
+    source_dir = tmp_path / "data_files"
+    source_dir.mkdir()
+    system_file = source_dir / ".DS_Store"
+    system_file.write_bytes(b"macOS Finder metadata")
+    monkeypatch.setattr(config, "DATA_FILES_DIR", source_dir)
+    monkeypatch.setattr(app_module, "DATA_FILES_DIR", source_dir)
+    isolated_client(tmp_path, monkeypatch)
+
+    now = app_module.utc_now().isoformat()
+    with app_module.get_db() as db:
+        db.execute(
+            """INSERT INTO records(
+                   name,category,data_type,owner,size_bytes,created_at,modified_at,
+                   last_accessed_at,retention_days,checksum,quality_score,description,
+                   status,source_path
+               ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            (
+                ".DS_Store", "Импортированный источник", "FILE", "Файловый архив",
+                system_file.stat().st_size, now, now, now, 365,
+                app_module.hashlib.sha256(system_file.read_bytes()).hexdigest(),
+                1.0, "", "active", ".DS_Store",
+            ),
+        )
+
+    result = synchronize_data_files(source_dir)
+
+    assert result["added"] == 0
+    assert result["marked_missing"] == 1
+    assert system_file.is_file()
+    with app_module.get_db() as db:
+        record = db.execute(
+            "SELECT status FROM records WHERE source_path='.DS_Store'"
+        ).fetchone()
+    assert record["status"] == "missing"
+
+
 def test_synthetic_demo_files_produce_duplicate_version_and_stale_candidates(tmp_path, monkeypatch):
     source_dir = tmp_path / "data_files"
     demo_dir = source_dir / "demo_archive"
@@ -1305,6 +1342,46 @@ def test_synthetic_demo_files_produce_duplicate_version_and_stale_candidates(tmp
     assert by_name["archive_summary.csv"]["id"] in metrics["version_ids"]
     assert by_name["legacy_inventory.csv"]["id"] in metrics["dark_ids"]
     assert by_name["legacy_inventory.csv"]["id"] in metrics["expired_ids"]
+
+
+def test_demo_archive_files_are_listed_in_catalog_for_admin_and_owner(tmp_path, monkeypatch):
+    source_dir = tmp_path / "data_files"
+    demo_dir = source_dir / "demo_archive"
+    demo_dir.mkdir(parents=True)
+    sample_dir = app_module.BASE_DIR / "data_files" / "demo_archive"
+    for sample in sample_dir.iterdir():
+        shutil.copy2(sample, demo_dir / sample.name)
+    monkeypatch.setattr(config, "DATA_FILES_DIR", source_dir)
+    monkeypatch.setattr(app_module, "DATA_FILES_DIR", source_dir)
+    client = isolated_client(tmp_path, monkeypatch)
+
+    synchronize_data_files(source_dir)
+    login(client)
+    admin_page = client.get("/records").get_data(as_text=True)
+    expected_names = (
+        "duplicate_inventory_a.csv",
+        "duplicate_inventory_b.csv",
+        "archive_summary.csv",
+        "archive_summary_v2.csv",
+        "legacy_inventory.csv",
+    )
+    for name in expected_names:
+        assert name in admin_page
+
+    client.post(
+        "/users",
+        data={
+            "username": "demo-viewer",
+            "full_name": "Владелец демонстрационных данных",
+            "password": "ownerpass123",
+            "role": "owner",
+        },
+    )
+    client.get("/logout")
+    login(client, "demo-viewer", "ownerpass123")
+    owner_page = client.get("/records").get_data(as_text=True)
+    for name in expected_names:
+        assert name in owner_page
 
 
 def test_confirmed_retention_deletes_the_archived_source_file(tmp_path, monkeypatch):
