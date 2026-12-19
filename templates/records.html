@@ -117,7 +117,15 @@
             <tbody>
             {% for row in records %}
             <tr>
-                <td><strong>{{ row.name }}</strong><small>{{ row.data_type }} · {{ row.owner }} · {{ copy_kind_labels.get(row.copy_kind, row.copy_kind) }}</small>{% if row.source_path %}<small>data_files/{{ row.source_path }}</small>{% endif %}</td>
+                <td>
+                    {% if row.source_path and row.status == 'active' %}
+                    <a href="{{ url_for('view_record', record_id=row.id) }}">{{ row.name }}</a>
+                    {% else %}
+                    <strong>{{ row.name }}</strong>
+                    {% endif %}
+                    <small>{{ row.data_type }} · {{ row.owner }} · {{ copy_kind_labels.get(row.copy_kind, row.copy_kind) }}</small>
+                    {% if row.source_path %}<small>data_files/{{ row.source_path }}</small>{% endif %}
+                </td>
                 <td>{{ row.category }}</td>
                 <td>{{ '%.2f'|format(row.size_bytes / 1024 / 1024) }} МБ</td>
                 <td>{{ row.modified_at[:10] }}</td>

@@ -18,6 +18,7 @@ from typing import Any
 import sqlcipher3.dbapi2 as sqlite3
 from flask import (
     Flask,
+    abort,
     flash,
     jsonify,
     redirect,
@@ -412,6 +413,79 @@ def records() -> Any:
         archive_request_status=archive_request_status,
         copy_kind_labels=COPY_KIND_LABELS,
     )
+
+
+def get_previewable_record(record_id: int) -> tuple[sqlite3.Row, Path]:
+    filters = ["id = ?", "status = 'active'", "source_path IS NOT NULL"]
+    parameters: tuple[Any, ...] = (record_id,)
+    if session.get("role") == "owner":
+        filters.append("(created_by = ? OR created_by IS NULL)")
+        parameters = (record_id, session["user_id"])
+    with get_db() as db:
+        record = db.execute(
+            f"SELECT * FROM records WHERE {' AND '.join(filters)}",
+            parameters,
+        ).fetchone()
+    if not record:
+        abort(404)
+    try:
+        file_path = get_file_path(record["source_path"], DATA_FILES_DIR)
+    except ValueError:
+        abort(404)
+    if not file_path.is_file():
+        abort(404)
+    return record, file_path
+
+
+@app.get("/records/<int:record_id>/view")
+@login_required
+def view_record(record_id: int) -> Any:
+    record, file_path = get_previewable_record(record_id)
+    preview_types = {
+        ".pdf": "application/pdf",
+        ".png": "image/png",
+        ".jpg": "image/jpeg",
+        ".jpeg": "image/jpeg",
+        ".gif": "image/gif",
+        ".webp": "image/webp",
+        ".txt": "text/plain",
+        ".csv": "text/csv",
+        ".md": "text/plain",
+        ".log": "text/plain",
+        ".json": "application/json",
+    }
+    mimetype = preview_types.get(file_path.suffix.lower())
+    if mimetype is None:
+        return render_template(
+            "file_preview.html",
+            record=record,
+            download_url=url_for("download_record", record_id=record_id),
+        )
+
+    response = send_file(
+        file_path,
+        mimetype=mimetype,
+        as_attachment=False,
+        download_name=record["name"],
+        conditional=True,
+    )
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Content-Security-Policy"] = "default-src 'none'; sandbox"
+    return response
+
+
+@app.get("/records/<int:record_id>/download")
+@login_required
+def download_record(record_id: int) -> Any:
+    record, file_path = get_previewable_record(record_id)
+    response = send_file(
+        file_path,
+        as_attachment=True,
+        download_name=record["name"],
+        conditional=True,
+    )
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    return response
 
 
 @app.get("/duplicates")

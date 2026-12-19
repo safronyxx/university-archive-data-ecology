@@ -710,12 +710,78 @@ def test_owner_upload_is_private_and_creates_managed_file(tmp_path, monkeypatch)
     assert uploaded["copy_kind"] == "primary"
     assert uploaded["quality_score"] == 1
     assert uploaded["original_size_bytes"] is None
+    own_preview = client.get(f"/records/{uploaded['id']}/view")
+    assert own_preview.status_code == 200
+    assert own_preview.mimetype == "text/csv"
 
     client.get("/logout")
     login(client, "uploader2", "ownerpass123")
     page = client.get("/records?status=all").get_data(as_text=True)
     assert "dataset.csv" not in page
     assert "dataset.csv" not in client.get("/export.csv").get_data(as_text=True)
+    assert client.get(f"/records/{uploaded['id']}/view").status_code == 404
+
+
+def test_admin_can_preview_supported_files_and_download_unsupported_types(tmp_path, monkeypatch):
+    monkeypatch.setattr(app_module, "DATA_FILES_DIR", tmp_path / "data_files")
+    client = isolated_client(tmp_path, monkeypatch)
+    login(client)
+
+    client.post(
+        "/records/upload",
+        data={
+            "category": "Документы",
+            "file": (io.BytesIO(b"%PDF-1.4 sample"), "report.pdf"),
+        },
+        content_type="multipart/form-data",
+    )
+    client.post(
+        "/records/upload",
+        data={
+            "category": "Документы",
+            "file": (io.BytesIO(b"<html>not served inline</html>"), "page.html"),
+        },
+        content_type="multipart/form-data",
+    )
+    client.post(
+        "/records",
+        data={
+            "name": "Метаданные без файла",
+            "category": "Документы",
+            "data_type": "PDF",
+            "owner": "Архив",
+            "size_bytes": "10",
+        },
+    )
+    with app_module.get_db() as db:
+        pdf_id = db.execute(
+            "SELECT id FROM records WHERE name='report.pdf'"
+        ).fetchone()["id"]
+        html_id = db.execute(
+            "SELECT id FROM records WHERE name='page.html'"
+        ).fetchone()["id"]
+        metadata_id = db.execute(
+            "SELECT id FROM records WHERE name='Метаданные без файла'"
+        ).fetchone()["id"]
+
+    preview = client.get(f"/records/{pdf_id}/view")
+    assert preview.status_code == 200
+    assert preview.mimetype == "application/pdf"
+    assert preview.headers["Content-Disposition"].startswith("inline;")
+    assert preview.headers["X-Content-Type-Options"] == "nosniff"
+
+    unsupported = client.get(f"/records/{html_id}/view")
+    assert unsupported.status_code == 200
+    assert "Предварительный просмотр для этого формата не поддерживается" in unsupported.get_data(as_text=True)
+    download = client.get(f"/records/{html_id}/download")
+    assert download.status_code == 200
+    assert download.headers["Content-Disposition"].startswith("attachment;")
+    assert download.data == b"<html>not served inline</html>"
+    assert client.get(f"/records/{metadata_id}/view").status_code == 404
+
+    with app_module.get_db() as db:
+        db.execute("UPDATE records SET status='archived' WHERE id=?", (pdf_id,))
+    assert client.get(f"/records/{pdf_id}/view").status_code == 404
 
 
 def test_admin_can_upload_file_and_set_its_classification(tmp_path, monkeypatch):
