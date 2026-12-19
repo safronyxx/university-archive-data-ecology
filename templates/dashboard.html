@@ -35,7 +35,14 @@
             <tbody>
                 {% for candidate in review_candidates %}
                 <tr>
-                    <td><strong>{{ candidate.record.name }}</strong><small>{{ candidate.record.data_type }} · {{ candidate.record.owner }}</small></td>
+                    <td>
+                        {% if candidate.record.source_path and candidate.record.status == 'active' %}
+                        <a href="{{ url_for('view_record', record_id=candidate.record.id) }}">{{ candidate.record.name }}</a>
+                        {% else %}
+                        <strong>{{ candidate.record.name }}</strong>
+                        {% endif %}
+                        <small>{{ candidate.record.data_type }} · {{ candidate.record.owner }}</small>
+                    </td>
                     <td>{{ candidate.record.category }}</td>
                     <td>{{ '%.2f'|format(candidate.record.size_bytes / 1024 / 1024) }} МБ</td>
                     <td>

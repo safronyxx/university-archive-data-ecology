@@ -195,6 +195,29 @@ def test_dashboard_and_csv_report_name_each_review_candidate(tmp_path, monkeypat
     assert "Оценка качества ниже максимальной" in exported["Публичный справочник"]["Причины / признаки"]
 
 
+def test_dashboard_candidate_file_name_opens_preview(tmp_path, monkeypatch):
+    source_dir = tmp_path / "data_files"
+    source_dir.mkdir()
+    monkeypatch.setattr(config, "DATA_FILES_DIR", source_dir)
+    monkeypatch.setattr(app_module, "DATA_FILES_DIR", source_dir)
+    client = isolated_client(tmp_path, monkeypatch)
+    (source_dir / "candidate_a.txt").write_text("Shared candidate content", encoding="utf-8")
+    (source_dir / "candidate_b.txt").write_text("Shared candidate content", encoding="utf-8")
+    synchronize_data_files(source_dir)
+    login(client)
+
+    with app_module.get_db() as db:
+        candidate = db.execute(
+            "SELECT id FROM records WHERE source_path='candidate_b.txt'"
+        ).fetchone()
+    dashboard = client.get("/").get_data(as_text=True)
+
+    assert f'href="/records/{candidate["id"]}/view">candidate_b.txt</a>' in dashboard
+    preview = client.get(f"/records/{candidate['id']}/view")
+    assert preview.status_code == 200
+    assert preview.data == b"Shared candidate content"
+
+
 def test_clean_demo_dataset_ecology_index(tmp_path, monkeypatch):
     isolated_client(tmp_path, monkeypatch)
     metrics = calculate_metrics(current_records())
