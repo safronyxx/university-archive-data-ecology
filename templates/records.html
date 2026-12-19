@@ -9,7 +9,12 @@
         <label>Категория<input name="category" value="{{ edit_record.category }}" required></label>
         <label>Тип данных<input name="data_type" value="{{ edit_record.data_type }}" required></label>
         <label>Владелец<input name="owner" value="{{ edit_record.owner }}" required></label>
-        <label>Размер, байт<input name="size_bytes" type="number" min="0" value="{{ edit_record.size_bytes }}" required></label>
+        <label>Размер, байт
+            <input name="size_bytes" type="number" min="0" value="{{ edit_record.size_bytes }}" {% if edit_record.source_path %}readonly aria-describedby="file-size-help"{% else %}required{% endif %}>
+        </label>
+        {% if edit_record.source_path %}
+        <p id="file-size-help" class="muted">Размер загруженного файла определяется системой и обновляется при синхронизации каталога.</p>
+        {% endif %}
         <p class="muted">Срок хранения по категории: {{ edit_record.retention_days }} дней. Измените его в настройках «Тарифы хранения».</p>
         <label>Класс объекта
             <select name="copy_kind" required>

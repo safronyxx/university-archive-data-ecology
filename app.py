@@ -629,7 +629,11 @@ def edit_record(record_id: int) -> Any:
         try:
             name = request.form["name"].strip()
             category = request.form["category"].strip()
-            size = int(request.form["size_bytes"])
+            size = (
+                record["size_bytes"]
+                if record["source_path"]
+                else int(request.form["size_bytes"])
+            )
             copy_kind = request.form.get("copy_kind", record["copy_kind"])
             original_size_value = request.form.get("original_size_bytes", "").strip()
             original_size = int(original_size_value) if original_size_value else None

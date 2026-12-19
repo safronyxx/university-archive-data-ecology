@@ -784,6 +784,48 @@ def test_admin_can_preview_supported_files_and_download_unsupported_types(tmp_pa
     assert client.get(f"/records/{pdf_id}/view").status_code == 404
 
 
+def test_uploaded_file_size_is_readonly_and_ignored_when_editing(tmp_path, monkeypatch):
+    monkeypatch.setattr(app_module, "DATA_FILES_DIR", tmp_path / "data_files")
+    client = isolated_client(tmp_path, monkeypatch)
+    login(client)
+    client.post(
+        "/records/upload",
+        data={
+            "category": "Документы",
+            "file": (io.BytesIO(b"the actual file contents"), "size-locked.txt"),
+        },
+        content_type="multipart/form-data",
+    )
+    with app_module.get_db() as db:
+        record = db.execute(
+            "SELECT id,size_bytes FROM records WHERE name='size-locked.txt'"
+        ).fetchone()
+    expected_size = len(b"the actual file contents")
+
+    edit_page = client.get(f"/records/{record['id']}/edit").get_data(as_text=True)
+    assert f'value="{expected_size}" readonly' in edit_page
+    response = client.post(
+        f"/records/{record['id']}/edit",
+        data={
+            "name": "size-locked.txt",
+            "category": "Документы",
+            "data_type": "TXT",
+            "owner": "Архив",
+            "size_bytes": "999999",
+            "copy_kind": "primary",
+            "original_size_bytes": "",
+            "description": "Размер изменён в отправленном запросе",
+        },
+    )
+    assert response.status_code == 302
+    with app_module.get_db() as db:
+        saved = db.execute(
+            "SELECT size_bytes FROM records WHERE id=?",
+            (record["id"],),
+        ).fetchone()
+    assert saved["size_bytes"] == expected_size
+
+
 def test_admin_can_upload_file_and_set_its_classification(tmp_path, monkeypatch):
     monkeypatch.setattr(app_module, "DATA_FILES_DIR", tmp_path / "data_files")
     client = isolated_client(tmp_path, monkeypatch)
