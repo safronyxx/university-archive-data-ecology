@@ -904,6 +904,48 @@ def test_admin_can_upload_file_and_set_its_classification(tmp_path, monkeypatch)
             "SELECT COUNT(*) FROM records WHERE name='steward-sample.csv'"
         ).fetchone()[0] == 0
 
+
+def test_admin_upload_version_names_survive_catalog_sync(tmp_path, monkeypatch):
+    monkeypatch.setattr(app_module, "DATA_FILES_DIR", tmp_path / "data_files")
+    client = isolated_client(tmp_path, monkeypatch)
+    login(client)
+
+    for name, content in (
+        ("ml (1).docx", b"first model contents"),
+        ("ml (2).docx", b"second model contents"),
+    ):
+        response = client.post(
+            "/records/upload",
+            data={
+                "category": "Модели",
+                "file": (io.BytesIO(content), name),
+            },
+            content_type="multipart/form-data",
+        )
+        assert response.status_code == 302
+
+    with app_module.get_db() as db:
+        uploaded = db.execute(
+            """SELECT id,name,source_path FROM records
+               WHERE name IN ('ml (1).docx','ml (2).docx') ORDER BY name"""
+        ).fetchall()
+    assert [row["name"] for row in uploaded] == ["ml (1).docx", "ml (2).docx"]
+    older_version_id = uploaded[0]["id"]
+    assert older_version_id in calculate_metrics(current_records())["version_ids"]
+
+    scan_response = client.post("/scan", follow_redirects=True)
+    assert "Каталог обновлён" in scan_response.get_data(as_text=True)
+
+    with app_module.get_db() as db:
+        after_sync = db.execute(
+            """SELECT id,name FROM records
+               WHERE source_path IN (?,?) ORDER BY name""",
+            (uploaded[0]["source_path"], uploaded[1]["source_path"]),
+        ).fetchall()
+    assert [row["name"] for row in after_sync] == ["ml (1).docx", "ml (2).docx"]
+    assert older_version_id in calculate_metrics(current_records())["version_ids"]
+
+
 def test_owner_upload_rejects_files_over_configured_limit(tmp_path, monkeypatch):
     monkeypatch.setattr(app_module, "DATA_FILES_DIR", tmp_path / "data_files")
     client = isolated_client(tmp_path, monkeypatch)

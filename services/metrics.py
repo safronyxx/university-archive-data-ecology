@@ -138,7 +138,6 @@ def average_age(records: list[sqlite3.Row], now: datetime) -> float:
 
 
 def find_duplicate_ids(records: list[sqlite3.Row]) -> set[int]:
-    """Find duplicate records by checksum without unsafe SQL concatenation."""
     groups: dict[str, list[int]] = {}
     for row in records:
         checksum = row["checksum"]

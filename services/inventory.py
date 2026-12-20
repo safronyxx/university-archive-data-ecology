@@ -141,8 +141,13 @@ def synchronize_data_files(
                    FROM records WHERE id = ?""",
                 (row["id"],),
             ).fetchone()
+            display_name = (
+                previous["name"]
+                if file["source_path"].startswith("owner_uploads/")
+                else file["name"]
+            )
             values = (
-                file["name"],
+                display_name,
                 file["data_type"],
                 file["size_bytes"],
                 file["created_at"],
