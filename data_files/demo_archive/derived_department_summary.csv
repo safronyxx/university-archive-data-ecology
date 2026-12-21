@@ -1,0 +1,4 @@
+department,record_count,total_size_mb,source
+Учебный отдел,24,18.5,synthetic_demo
+Научная библиотека,12,76.2,synthetic_demo
+Архив факультета,8,31.7,synthetic_demo

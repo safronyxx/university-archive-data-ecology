@@ -17,6 +17,29 @@ _VERSION_SUFFIX_PATTERN = re.compile(
     r"(?:[\s._-]*(?:v|ver|version)[\s._-]*\d+|[\s._-]*\(\d+\))$",
     re.IGNORECASE,
 )
+_DERIVED_NAME_MARKERS = {
+    "derived",
+    "generated",
+    "preview",
+    "thumbnail",
+    "thumb",
+    "cache",
+    "cached",
+    "temp",
+    "tmp",
+    "intermediate",
+}
+_DERIVED_NAME_PREFIXES_RU = (
+    "производн",
+    "сгенер",
+    "превью",
+    "эскиз",
+    "кэш",
+    "кеш",
+    "временн",
+    "промежут",
+)
+_DERIVED_TEMP_SUFFIXES = {".tmp", ".temp", ".cache"}
 
 
 def calculate_metrics(records: list[sqlite3.Row], inactive_days: int = 180) -> dict[str, Any]:
@@ -26,6 +49,7 @@ def calculate_metrics(records: list[sqlite3.Row], inactive_days: int = 180) -> d
     total_size = sum(int(row["size_bytes"]) for row in records)
     duplicate_ids = find_duplicate_ids(records)
     version_ids = find_version_ids(records)
+    derived_candidate_reasons = find_derived_candidate_reasons(records)
     records_by_id = {row["id"]: row for row in records}
     confirmed_duplicate_ids = {
         row["id"]
@@ -87,6 +111,8 @@ def calculate_metrics(records: list[sqlite3.Row], inactive_days: int = 180) -> d
         "version_ids": version_ids,
         "backup_ids": backup_ids,
         "derived_ids": derived_ids,
+        "derived_candidate_ids": set(derived_candidate_reasons),
+        "derived_candidate_reasons": derived_candidate_reasons,
         "redundant_ids": redundant_ids,
         "dark_ids": dark_ids,
         "expired_ids": expired_ids,
@@ -177,6 +203,35 @@ def find_version_ids(records: list[sqlite3.Row]) -> set[int]:
         latest = max(group, key=lambda item: (_date_timestamp(item[0]["modified_at"]), item[0]["id"]))[0]
         version_ids.update(row["id"] for row, _ in group if row["id"] != latest["id"])
     return version_ids
+
+
+def find_derived_candidate_reasons(records: list[sqlite3.Row]) -> dict[int, str]:
+    """Find possible generated artifacts by explicit filename markers only."""
+    candidate_reasons = {}
+    for row in records:
+        if row["copy_kind"] == "derived":
+            continue
+        filename = Path(str(row["name"]))
+        tokens = re.findall(r"[^\W_]+", filename.stem.casefold(), flags=re.UNICODE)
+        marker = next(
+            (token for token in tokens if token in _DERIVED_NAME_MARKERS),
+            None,
+        )
+        if marker is None:
+            marker = next(
+                (
+                    token for token in tokens
+                    if any(token.startswith(prefix) for prefix in _DERIVED_NAME_PREFIXES_RU)
+                ),
+                None,
+            )
+        if marker is None and filename.suffix.casefold() in _DERIVED_TEMP_SUFFIXES:
+            marker = filename.suffix
+        if marker is not None:
+            candidate_reasons[row["id"]] = (
+                f"Возможный производный объект: маркер «{marker}» в имени файла"
+            )
+    return candidate_reasons
 
 
 def _date_timestamp(value: str | None) -> float:
@@ -297,6 +352,8 @@ def record_candidate_labels(record: sqlite3.Row, metrics: dict[str, Any]) -> lis
         labels.append("Резервная копия")
     if record_id in metrics["derived_ids"]:
         labels.append("Производный / потенциально тривиальный объект")
+    elif record_id in metrics["derived_candidate_reasons"]:
+        labels.append(metrics["derived_candidate_reasons"][record_id])
     if record_id in metrics["dark_ids"]:
         labels.append("Тёмные данные")
     if record_id in metrics["expired_ids"]:

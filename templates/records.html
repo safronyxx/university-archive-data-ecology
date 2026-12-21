@@ -23,8 +23,8 @@
                 {% endfor %}
             </select>
         </label>
-        <p class="muted">Класс выбирается сотрудником вручную; система не делает вывод о тривиальности только по расширению файла.</p>
-        <label>Исходный размер до сжатия, байт<input name="original_size_bytes" type="number" min="{{ edit_record.size_bytes }}" value="{{ edit_record.original_size_bytes or '' }}" placeholder="Если известен"></label>
+        <p class="muted">Класс выбирается сотрудником вручную. Например, сводку или повторно создаваемую выборку можно отметить как производный объект, если исходные данные сохранены и результат можно получить снова. Автоматического анализа содержимого для поиска таких объектов нет.</p>
+        <label>Исходный размер до сжатия, байт (если известен)<input name="original_size_bytes" type="number" min="{{ edit_record.size_bytes }}" value="{{ edit_record.original_size_bytes or '' }}" placeholder="Необязательно"></label>
         <label>Описание<textarea name="description">{{ edit_record.description }}</textarea></label>
         <button class="button primary" type="submit">Сохранить</button>
         <a class="button" href="{{ url_for('records') }}">Отмена</a>
@@ -47,7 +47,7 @@
 <section class="panel form-panel wide">
     <h2>Источник данных</h2>
     <p class="muted">Поместите файлы в папку <code>data_files/</code> в корне проекта. При запуске приложение синхронизирует её содержимое; повторное чтение доступно сотрудникам кнопкой «Обновить каталог из data_files». Файлы и вложенные папки обрабатываются рекурсивно.</p>
-    <p class="muted">Удалённые из папки файлы сохраняются в базе со статусом «Отсутствует» и исключаются из текущих метрик. Класс «производный / потенциально тривиальный» назначается вручную.</p>
+    <p class="muted">Удалённые из папки файлы сохраняются в базе со статусом «Отсутствует» и исключаются из текущих метрик. Система предлагает кандидатов по явным маркерам в имени (например, derived, preview, cache, temp или «производный», «превью», «кэш»), но не анализирует содержимое. Это только подсказка: администратор проверяет, можно ли заново получить объект из сохранённых первичных данных, и вручную подтверждает класс.</p>
     {% if current_user.get('role') in ['owner', 'admin'] %}
     <h2>{{ 'Загрузить файл в архив' if current_user.get('role') == 'admin' else 'Загрузить свой файл' }}</h2>
     <p class="muted">Файл сохранится отдельно в каталоге загрузившего. Максимальный размер — 25 МБ; тип файла определяется по расширению.</p>
@@ -61,13 +61,13 @@
             <option value="{{ kind }}">{{ label }}</option>
             {% endfor %}
         </select>
-        <input name="original_size_bytes" type="number" min="0" placeholder="Исходный размер, байт">
+        <input name="original_size_bytes" type="number" min="0" placeholder="До сжатия, байт (необязательно)" aria-label="Исходный размер до сжатия, байт, необязательно">
         <input name="quality_score" type="number" min="0" max="1" step="0.01" value="1" aria-label="Оценка качества от 0 до 1">
         {% endif %}
         <button class="button primary" type="submit">Загрузить файл</button>
     </form>
     {% if current_user.get('role') == 'admin' %}
-    <p class="muted">Класс и оценка качества задаются вручную; оценка от 0 до 1 учитывается в метрике дефектов качества. Исходный размер указывайте только если он не меньше размера загруженного файла.</p>
+    <p class="muted">Размер загружаемого файла система определит автоматически. Поле «До сжатия» — это размер того же файла до сжатия, а не размер загружаемой копии; заполните его, только если знаете исходное значение, чтобы рассчитать коэффициент сжатия. Он должен быть не меньше размера загружаемого файла. Класс и оценка качества задаются вручную.</p>
     {% endif %}
     {% endif %}
     <h2>Добавить метаданные вручную</h2>
@@ -83,7 +83,7 @@
             <option value="{{ kind }}">{{ label }}</option>
             {% endfor %}
         </select>
-        <input name="original_size_bytes" type="number" min="0" placeholder="Исходный размер, байт">
+        <input name="original_size_bytes" type="number" min="0" placeholder="До сжатия, байт (необязательно)" aria-label="Исходный размер до сжатия, байт, необязательно">
         <button class="button primary" type="submit">Добавить метаданные</button>
     </form>
 </section>

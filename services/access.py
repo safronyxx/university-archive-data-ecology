@@ -47,7 +47,7 @@ def login_required(view: Callable[..., Any]) -> Callable[..., Any]:
 
 
 def roles_required(*roles: str) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
-    """Ограничивает маршрут набором ролей."""
+    """Ограничивает маршрут набором ролей"""
     def decorator(view: Callable[..., Any]) -> Callable[..., Any]:
         @wraps(view)
         def wrapped(*args: Any, **kwargs: Any) -> Any:

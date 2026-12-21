@@ -1,0 +1,4 @@
+source_object,source_row,record_name,category
+synthetic_student_dataset.csv,1,Демонстрационная запись 001,Образование
+synthetic_student_dataset.csv,2,Демонстрационная запись 002,Образование
+synthetic_student_dataset.csv,3,Демонстрационная запись 003,Образование

@@ -857,6 +857,8 @@ def test_admin_can_upload_file_and_set_its_classification(tmp_path, monkeypatch)
     page = client.get("/records").get_data(as_text=True)
     assert "Загрузить файл в архив" in page
     assert 'name="copy_kind"' in page
+    assert "Размер загружаемого файла система определит автоматически." in page
+    assert "размер того же файла до сжатия, а не размер загружаемой копии" in page
     response = client.post(
         "/records/upload",
         data={
@@ -1096,6 +1098,7 @@ def test_version_detection_uses_named_suffixes_and_distinct_checksums(tmp_path, 
         ).fetchone()["id"]
     metrics = client.get("/api/metrics").get_json()
     assert old_version in metrics["version_ids"]
+    assert old_version not in metrics["derived_candidate_ids"]
     assert "Возможная предыдущая версия" in client.get("/").get_data(as_text=True)
 
 
@@ -1396,7 +1399,7 @@ def test_synthetic_demo_files_produce_duplicate_version_and_stale_candidates(tmp
         )
     monkeypatch.setattr(config, "DATA_FILES_DIR", source_dir)
     monkeypatch.setattr(app_module, "DATA_FILES_DIR", source_dir)
-    isolated_client(tmp_path, monkeypatch)
+    client = isolated_client(tmp_path, monkeypatch)
 
     synchronize_data_files(source_dir)
     records = current_records()
@@ -1407,6 +1410,23 @@ def test_synthetic_demo_files_produce_duplicate_version_and_stale_candidates(tmp
     assert by_name["archive_summary.csv"]["id"] in metrics["version_ids"]
     assert by_name["legacy_inventory.csv"]["id"] in metrics["dark_ids"]
     assert by_name["legacy_inventory.csv"]["id"] in metrics["expired_ids"]
+    derived_candidate_ids = {
+        by_name[name]["id"]
+        for name in ("derived_department_summary.csv", "derived_preview_export.csv")
+    }
+    assert derived_candidate_ids <= metrics["derived_candidate_ids"]
+    assert derived_candidate_ids.isdisjoint(metrics["derived_ids"])
+    assert by_name["archive_summary.csv"]["id"] not in metrics["derived_candidate_ids"]
+
+    login(client)
+    dashboard = client.get("/").get_data(as_text=True)
+    assert "Возможный производный объект: маркер «derived» в имени файла" in dashboard
+    api_metrics = client.get("/api/metrics").get_json()
+    assert derived_candidate_ids <= set(api_metrics["derived_candidate_ids"])
+
+    report = client.get("/export.csv").get_data(as_text=True)
+    assert "derived_department_summary.csv" in report
+    assert "Возможный производный объект: маркер «derived» в имени файла" in report
 
 
 def test_demo_archive_files_are_listed_in_catalog_for_admin_and_owner(tmp_path, monkeypatch):
@@ -1429,6 +1449,8 @@ def test_demo_archive_files_are_listed_in_catalog_for_admin_and_owner(tmp_path, 
         "archive_summary.csv",
         "archive_summary_v2.csv",
         "legacy_inventory.csv",
+        "derived_department_summary.csv",
+        "derived_preview_export.csv",
     )
     for name in expected_names:
         assert name in admin_page
