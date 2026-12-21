@@ -1229,7 +1229,11 @@ def test_direct_archive_and_retention_require_confirmation(tmp_path, monkeypatch
     assert status == "archived"
 
     retention_page = client.get("/retention")
-    assert "Применить retention" in retention_page.get_data(as_text=True)
+    retention_html = retention_page.get_data(as_text=True)
+    assert "Применить retention" in retention_html
+    assert 'href="/records?status=archived"' in retention_html
+    archived_page = client.get("/records?status=archived").get_data(as_text=True)
+    assert "Публичный справочник" in archived_page
     client.post("/retention")
     assert "требуется явное подтверждение" in client.get("/records", follow_redirects=True).get_data(as_text=True)
 
@@ -1268,6 +1272,31 @@ def test_category_retention_policy_updates_records_and_archives_expired_records(
         ).fetchone()["action"]
     assert status == "archived"
     assert audit_action == "retention_auto_archive"
+
+
+def test_retention_expires_after_elapsed_full_day_not_truncated_days(tmp_path, monkeypatch):
+    client = isolated_client(tmp_path, monkeypatch)
+    login(client)
+    now = app_module.utc_now()
+    with app_module.get_db() as db:
+        db.execute("UPDATE records SET retention_days=36500")
+        record_id = db.execute(
+            "SELECT id FROM records WHERE name='Публичный справочник'"
+        ).fetchone()["id"]
+        db.execute(
+            """UPDATE records SET retention_days=1,modified_at=?
+               WHERE id=?""",
+            ((now - app_module.timedelta(hours=23, minutes=59)).isoformat(), record_id),
+        )
+
+    assert record_id not in calculate_metrics(current_records())["expired_ids"]
+
+    with app_module.get_db() as db:
+        db.execute(
+            "UPDATE records SET modified_at=? WHERE id=?",
+            ((now - app_module.timedelta(days=1, seconds=1)).isoformat(), record_id),
+        )
+    assert record_id in calculate_metrics(current_records())["expired_ids"]
 
 
 def test_scanned_records_use_their_category_retention_policy(tmp_path, monkeypatch):
@@ -1392,7 +1421,11 @@ def test_synthetic_demo_files_produce_duplicate_version_and_stale_candidates(tmp
     for sample in sample_dir.iterdir():
         shutil.copy2(sample, demo_dir / sample.name)
     now = app_module.utc_now().timestamp()
-    for name in ("archive_summary.csv", "legacy_inventory.csv"):
+    for name in (
+        "archive_summary.csv",
+        "legacy_inventory.csv",
+        "expired_retention_example.txt",
+    ):
         os.utime(
             demo_dir / name,
             (now - 200 * 86400, now - 400 * 86400),
@@ -1410,6 +1443,7 @@ def test_synthetic_demo_files_produce_duplicate_version_and_stale_candidates(tmp
     assert by_name["archive_summary.csv"]["id"] in metrics["version_ids"]
     assert by_name["legacy_inventory.csv"]["id"] in metrics["dark_ids"]
     assert by_name["legacy_inventory.csv"]["id"] in metrics["expired_ids"]
+    assert by_name["expired_retention_example.txt"]["id"] in metrics["expired_ids"]
     derived_candidate_ids = {
         by_name[name]["id"]
         for name in ("derived_department_summary.csv", "derived_preview_export.csv")
@@ -1451,6 +1485,7 @@ def test_demo_archive_files_are_listed_in_catalog_for_admin_and_owner(tmp_path, 
         "legacy_inventory.csv",
         "derived_department_summary.csv",
         "derived_preview_export.csv",
+        "expired_retention_example.txt",
     )
     for name in expected_names:
         assert name in admin_page

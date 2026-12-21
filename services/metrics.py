@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -68,7 +68,9 @@ def calculate_metrics(records: list[sqlite3.Row], inactive_days: int = 180) -> d
     }
     expired_ids = {
         row["id"] for row in records
-        if (now - parse_iso_date(row["modified_at"], now)).days > int(row["retention_days"])
+        if now - parse_iso_date(row["modified_at"], now) >= timedelta(
+            days=int(row["retention_days"])
+        )
     }
     duplicate_share = len(duplicate_ids) / total if total else 0
     dark_share = len(dark_ids) / total if total else 0
