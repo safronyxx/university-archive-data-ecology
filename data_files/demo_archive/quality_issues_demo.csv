@@ -1,0 +1,5 @@
+record_id,department,credits
+DEMO-001,Science,20
+DEMO-002,,18
+DEMO-003,Arts
+DEMO-004,Engineering,24

@@ -10,6 +10,7 @@ from typing import Any
 
 import sqlcipher3.dbapi2 as sqlite3
 
+from services.file_quality import inspect_csv_quality
 from services.utils import parse_iso_date, utc_now
 
 _SHA256_PATTERN = re.compile(r"^[0-9a-f]{64}$", re.IGNORECASE)
@@ -251,6 +252,8 @@ def calculate_quality_metrics(records: list[sqlite3.Row]) -> dict[str, Any]:
     unverified_ids: set[int] = set()
     contradictory_ids: set[int] = set()
     anomaly_ids: set[int] = set()
+    content_issue_ids: set[int] = set()
+    content_issues_by_id: dict[int, list[str]] = {}
     issues_by_id: dict[int, list[str]] = {}
     manual_defects: list[float] = []
 
@@ -323,10 +326,23 @@ def calculate_quality_metrics(records: list[sqlite3.Row]) -> dict[str, Any]:
             manual_defects.append(1.0)
         if quality_score < 1:
             issues.append("Оценка качества ниже максимальной")
+        csv_issues = inspect_csv_quality(
+            row["source_path"] if "source_path" in row.keys() else None
+        )
+        if csv_issues:
+            content_issue_ids.add(record_id)
+            content_issues_by_id[record_id] = csv_issues
+            issues.extend(csv_issues)
         if issues:
             issues_by_id[record_id] = issues
 
-    failed_ids = missing_ids | unverified_ids | contradictory_ids | anomaly_ids
+    failed_ids = (
+        missing_ids
+        | unverified_ids
+        | contradictory_ids
+        | anomaly_ids
+        | content_issue_ids
+    )
     rule_defect_share = len(failed_ids) / total if total else 0
     manual_defect_share = sum(manual_defects) / total if total else 0
     return {
@@ -334,6 +350,9 @@ def calculate_quality_metrics(records: list[sqlite3.Row]) -> dict[str, Any]:
         "unverified_share": len(unverified_ids) / total if total else 0,
         "contradictory_share": len(contradictory_ids) / total if total else 0,
         "anomaly_share": len(anomaly_ids) / total if total else 0,
+        "content_issue_ids": content_issue_ids,
+        "content_issues_by_id": content_issues_by_id,
+        "content_defect_share": len(content_issue_ids) / total if total else 0,
         "manual_defect_share": manual_defect_share,
         "quality_defect_share": min(rule_defect_share + manual_defect_share, 1),
         "issues_by_id": issues_by_id,
@@ -360,7 +379,18 @@ def record_candidate_labels(record: sqlite3.Row, metrics: dict[str, Any]) -> lis
         labels.append("Тёмные данные")
     if record_id in metrics["expired_ids"]:
         labels.append("Просрочен срок хранения")
-    labels.extend(metrics["quality"]["issues_by_id"].get(record_id, []))
+    quality = metrics["quality"]
+    csv_issues = set(quality["content_issues_by_id"].get(record_id, []))
+    labels.extend(
+        issue
+        for issue in quality["issues_by_id"].get(record_id, [])
+        if issue not in csv_issues
+    )
+    if (
+        record_id in quality["content_issue_ids"]
+        and "Оценка качества ниже максимальной" not in labels
+    ):
+        labels.append("Оценка качества ниже максимальной")
     return labels
 
 

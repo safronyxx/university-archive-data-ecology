@@ -79,6 +79,7 @@
         <div class="progress-row"><span>Дефекты качества</span><b>{{ '%.1f'|format(metrics.quality.quality_defect_share * 100) }}%</b><div class="progress"><i style="width: {{ metrics.quality.quality_defect_share * 100 }}%"></i></div></div>
         <p class="muted">Пустые обязательные поля: {{ '%.1f'|format(metrics.quality.missing_required_share * 100) }}%; не прошли проверку: {{ '%.1f'|format(metrics.quality.unverified_share * 100) }}%.</p>
         <p class="muted">Противоречивые значения: {{ '%.1f'|format(metrics.quality.contradictory_share * 100) }}%; аномальные значения: {{ '%.1f'|format(metrics.quality.anomaly_share * 100) }}%.</p>
+        <p class="muted">CSV с ошибками содержимого: {{ '%.1f'|format(metrics.quality.content_defect_share * 100) }}% объектов.</p>
         <p class="muted">Средний возраст: {{ metrics.actuality.average_age_days }} дн.; максимальный: {{ metrics.actuality.max_age_days }} дн.</p>
         <p class="muted">Резервные копии: {{ '%.1f'|format(metrics.redundancy.backup_share * 100) }}%; производные объекты: {{ '%.1f'|format(metrics.redundancy.derived_share * 100) }}% объёма.</p>
         {% if metrics.redundancy.compression_ratio is not none %}

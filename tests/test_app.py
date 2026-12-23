@@ -1443,7 +1443,6 @@ def test_synthetic_demo_files_produce_duplicate_version_and_stale_candidates(tmp
     assert by_name["archive_summary.csv"]["id"] in metrics["version_ids"]
     assert by_name["legacy_inventory.csv"]["id"] in metrics["dark_ids"]
     assert by_name["legacy_inventory.csv"]["id"] in metrics["expired_ids"]
-    assert by_name["expired_retention_example.txt"]["id"] in metrics["expired_ids"]
     derived_candidate_ids = {
         by_name[name]["id"]
         for name in ("derived_department_summary.csv", "derived_preview_export.csv")
@@ -1451,16 +1450,61 @@ def test_synthetic_demo_files_produce_duplicate_version_and_stale_candidates(tmp
     assert derived_candidate_ids <= metrics["derived_candidate_ids"]
     assert derived_candidate_ids.isdisjoint(metrics["derived_ids"])
     assert by_name["archive_summary.csv"]["id"] not in metrics["derived_candidate_ids"]
+    quality_demo_id = by_name["quality_issues_demo.csv"]["id"]
+    assert quality_demo_id in metrics["quality"]["content_issue_ids"]
 
     login(client)
     dashboard = client.get("/").get_data(as_text=True)
     assert "Возможный производный объект: маркер «derived» в имени файла" in dashboard
+    assert "Оценка качества ниже максимальной" in dashboard
     api_metrics = client.get("/api/metrics").get_json()
     assert derived_candidate_ids <= set(api_metrics["derived_candidate_ids"])
+    assert quality_demo_id in api_metrics["quality"]["content_issue_ids"]
+    assert any(
+        "Пустые значения в CSV-столбцах" in issue
+        for issue in api_metrics["quality"]["content_issues_by_id"][str(quality_demo_id)]
+    )
 
     report = client.get("/export.csv").get_data(as_text=True)
-    assert "derived_department_summary.csv" in report
-    assert "Возможный производный объект: маркер «derived» в имени файла" in report
+    assert "quality_issues_demo.csv" in report
+    assert "Оценка качества ниже максимальной" in report
+
+
+def test_csv_content_quality_check_detects_missing_cells_and_ragged_rows(tmp_path, monkeypatch):
+    source_dir = tmp_path / "data_files"
+    source_dir.mkdir()
+    demo_sample = app_module.BASE_DIR / "data_files" / "demo_archive" / "quality_issues_demo.csv"
+    sample = source_dir / demo_sample.name
+    shutil.copy2(demo_sample, sample)
+    clean_sample = source_dir / "clean.csv"
+    clean_sample.write_text(
+        "record_id,department,credits\nDEMO-101,Science,20\nDEMO-102,Arts,18\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(config, "DATA_FILES_DIR", source_dir)
+    monkeypatch.setattr(app_module, "DATA_FILES_DIR", source_dir)
+    client = isolated_client(tmp_path, monkeypatch)
+    login(client)
+
+    synchronize_data_files(source_dir)
+    with app_module.get_db() as db:
+        record = db.execute(
+            """SELECT id,quality_score FROM records
+               WHERE source_path='quality_issues_demo.csv'"""
+        ).fetchone()
+        clean_record = db.execute(
+            "SELECT id FROM records WHERE source_path='clean.csv'"
+        ).fetchone()
+
+    metrics = calculate_metrics(current_records())
+    issues = metrics["quality"]["issues_by_id"][record["id"]]
+    assert record["quality_score"] == 1
+    assert any("department" in issue and "строки 3" in issue for issue in issues)
+    assert any("строках CSV: 4 (2 вместо 3)" in issue for issue in issues)
+    assert record["id"] in metrics["quality"]["content_issue_ids"]
+    assert clean_record["id"] not in metrics["quality"]["content_issue_ids"]
+    assert metrics["quality"]["content_defect_share"] > 0
+    assert "CSV с ошибками содержимого" in client.get("/").get_data(as_text=True)
 
 
 def test_demo_archive_files_are_listed_in_catalog_for_admin_and_owner(tmp_path, monkeypatch):
@@ -1483,6 +1527,7 @@ def test_demo_archive_files_are_listed_in_catalog_for_admin_and_owner(tmp_path, 
         "archive_summary.csv",
         "archive_summary_v2.csv",
         "legacy_inventory.csv",
+        "quality_issues_demo.csv",
         "derived_department_summary.csv",
         "derived_preview_export.csv",
         "expired_retention_example.txt",

@@ -684,6 +684,9 @@ def metrics_api() -> Any:
     metrics["derived_ids"] = sorted(metrics["derived_ids"])
     metrics["derived_candidate_ids"] = sorted(metrics["derived_candidate_ids"])
     metrics["redundant_ids"] = sorted(metrics["redundant_ids"])
+    metrics["quality"]["content_issue_ids"] = sorted(
+        metrics["quality"]["content_issue_ids"]
+    )
     return jsonify(metrics)
 
 
